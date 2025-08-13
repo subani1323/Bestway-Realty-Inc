@@ -361,6 +361,12 @@ router.post("/income-statement", async (req, res) => {
         indent: 2,
       },
       {
+        type: "line",
+        acct: "52100",
+        label: "REFERRAL FEES",
+        indent: 2,
+      },
+      {
         type: "subtotal",
         key: "officeExpenses",
         label: "TOTAL OFFICE EXPENSES & SUPPLIES",
@@ -462,6 +468,7 @@ router.post("/income-statement", async (req, res) => {
       75105: "OFFICE EXP. - VEHICLE EXP",
       75117: "OFFICE EXP. - MAINTENANCE",
       75199: "OFFICE EXP. - MISC.",
+      52100: "REFERRAL FEES",
       76103: "PROFESSIONAL FEES - CONSULTING",
       79101: "DEPRECIATION EXPENSE",
       90101: "FEDERAL INCOME TAXES",

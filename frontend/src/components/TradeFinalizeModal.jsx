@@ -140,6 +140,20 @@ const TradeFinalizeModal = ({ trade, onClose }) => {
     return totalCommission > 0 ? totalCommission.toFixed(2) : "-";
   };
 
+  // Helper to calculate total buyer rebate from all agents
+  const getTotalBuyerRebate = () => {
+    const totalBuyerRebate = (trade.agentCommissionList || []).reduce(
+      (total, agent) => {
+        if (agent.buyerRebateIncluded === "yes" && agent.buyerRebateAmount) {
+          return total + parseFloat(agent.buyerRebateAmount || 0);
+        }
+        return total;
+      },
+      0
+    );
+    return totalBuyerRebate > 0 ? totalBuyerRebate.toFixed(2) : "-";
+  };
+
   // Helper to get the trade address
   const getTradeAddress = () => {
     const k = trade?.keyInfo || {};
@@ -472,12 +486,14 @@ const TradeFinalizeModal = ({ trade, onClose }) => {
       toast.error("Please enter a valid payment amount.");
       return;
     }
-    
+
     // Validate EFT number when deposit amount is less than total commission
     const depositAmount = parseFloat(getDepositAmount()) || 0;
     const totalCommission = parseFloat(getTotalCommission()) || 0;
     if (totalCommission > depositAmount && !eftNumber) {
-      toast.error("EFT number is required when deposit amount is less than total commission.");
+      toast.error(
+        "EFT number is required when deposit amount is less than total commission."
+      );
       return;
     }
 
@@ -748,38 +764,64 @@ const TradeFinalizeModal = ({ trade, onClose }) => {
             eftNumber: eftNumber,
           });
         }
-      }
 
-              // Additional transactions when Total Commission > Deposit Amount
-        const totalCommission = parseFloat(getTotalCommission()) || 0;
-        const popupAmount = parseFloat(paymentAmount) || 0;
-
-        if (totalCommission > depositAmount && popupAmount > 0) {
-          const popupDescription = `Trade #: ${trade.tradeNumber} - Received From: ${receivedFrom}`;
-          const popupDate = paymentDate;
-
-          // Additional transaction 1: 10004 - Cash - Commission Trust Account (debit)
+        // 11. Buyer Rebate - 52100 - c (credit) if there is any buyer rebate
+        const totalBuyerRebate = parseFloat(getTotalBuyerRebate()) || 0;
+        if (totalBuyerRebate > 0) {
           await axios.post("http://localhost:5001/api/ledger", {
-            accountNumber: "10004",
-            accountName: "Cash - Commission Trust Account",
-            debit: popupAmount,
-            credit: 0,
-            description: popupDescription,
-            date: popupDate,
-            eftNumber: eftNumber,
-          });
-
-          // Additional transaction 2: 12200 - A/R - Commission From Deals (credit)
-          await axios.post("http://localhost:5001/api/ledger", {
-            accountNumber: "12200",
-            accountName: "A/R - Commission From Deals",
+            accountNumber: "52100",
+            accountName: "Referral Fees",
             debit: 0,
-            credit: popupAmount,
-            description: popupDescription,
-            date: popupDate,
-            eftNumber: eftNumber,
+            credit: totalBuyerRebate,
+            description: `Trade #: ${trade.tradeNumber} - Buyer Rebate`,
+            date: commissionDate,
           });
         }
+      }
+
+      // Additional transactions when Total Commission > Deposit Amount
+      const totalCommission = parseFloat(getTotalCommission()) || 0;
+      const popupAmount = parseFloat(paymentAmount) || 0;
+
+      if (totalCommission > depositAmount && popupAmount > 0) {
+        const popupDescription = `Trade #: ${trade.tradeNumber} - Received From: ${receivedFrom}`;
+        const popupDate = paymentDate;
+
+        // Additional transaction 1: 10004 - Cash - Commission Trust Account (debit)
+        await axios.post("http://localhost:5001/api/ledger", {
+          accountNumber: "10004",
+          accountName: "Cash - Commission Trust Account",
+          debit: popupAmount,
+          credit: 0,
+          description: popupDescription,
+          date: popupDate,
+          eftNumber: eftNumber,
+        });
+
+        // Additional transaction 2: 12200 - A/R - Commission From Deals (credit)
+        await axios.post("http://localhost:5001/api/ledger", {
+          accountNumber: "12200",
+          accountName: "A/R - Commission From Deals",
+          debit: 0,
+          credit: popupAmount,
+          description: popupDescription,
+          date: popupDate,
+          eftNumber: eftNumber,
+        });
+      }
+
+      // Buyer Rebate transaction - 52100 - c (credit) if there is any buyer rebate
+      const totalBuyerRebate = parseFloat(getTotalBuyerRebate()) || 0;
+      if (totalBuyerRebate > 0) {
+        await axios.post("http://localhost:5001/api/ledger", {
+          accountNumber: "52100",
+          accountName: "Referral Fees",
+          debit: 0,
+          credit: totalBuyerRebate,
+          description: `Trade #: ${trade.tradeNumber} - Buyer Rebate`,
+          date: commissionDate,
+        });
+      }
 
       // Finalize the trade after processing all transactions
       const response = await axios.post(
@@ -1034,6 +1076,23 @@ const TradeFinalizeModal = ({ trade, onClose }) => {
         console.log(
           "=== ALL WE HOLD = YES TRANSACTIONS POSTED SUCCESSFULLY ==="
         );
+
+        // Add buyer rebate transaction if there is any buyer rebate
+        const totalBuyerRebate = parseFloat(getTotalBuyerRebate()) || 0;
+        if (totalBuyerRebate > 0) {
+          console.log(
+            "Posting buyer rebate transaction: 52100 - Referral Fees (credit)"
+          );
+          await axios.post("http://localhost:5001/api/ledger", {
+            accountNumber: "52100",
+            accountName: "Referral Fees",
+            debit: 0,
+            credit: totalBuyerRebate,
+            description: `Trade #: ${trade.tradeNumber} - Buyer Rebate`,
+            date: commissionDate,
+          });
+          console.log("Buyer rebate transaction posted successfully");
+        }
       } catch (error) {
         console.error("Error posting We Hold = Yes transactions:", error);
         toast.error(
@@ -1081,15 +1140,18 @@ const TradeFinalizeModal = ({ trade, onClose }) => {
   const generateNextEFTNumber = () => {
     // Get all existing EFT numbers from ledger entries
     const existingEFTNumbers = ledgerEntries
-      .filter(entry => entry.eftNumber && entry.eftNumber.startsWith('EFT'))
-      .map(entry => {
+      .filter((entry) => entry.eftNumber && entry.eftNumber.startsWith("EFT"))
+      .map((entry) => {
         const match = entry.eftNumber.match(/EFT(\d+)/);
         return match ? parseInt(match[1]) : 0;
       })
       .sort((a, b) => b - a);
-    
+
     // Start from EFT4000 if no existing numbers, otherwise increment the highest
-    const nextNumber = existingEFTNumbers.length > 0 ? Math.max(...existingEFTNumbers) + 1 : 4000;
+    const nextNumber =
+      existingEFTNumbers.length > 0
+        ? Math.max(...existingEFTNumbers) + 1
+        : 4000;
     return `EFT${nextNumber}`;
   };
 
@@ -1626,6 +1688,12 @@ const TradeFinalizeModal = ({ trade, onClose }) => {
                   : "-"}
               </div>
             </div>
+            <div>
+              <label className="block font-medium mb-1">Buyer Rebate</label>
+              <div className="border rounded px-2 py-1 bg-gray-50">
+                {getTotalBuyerRebate()}
+              </div>
+            </div>
           </div>
         ) : (
           <div className="grid grid-cols-2 gap-4 mb-4">
@@ -1721,6 +1789,12 @@ const TradeFinalizeModal = ({ trade, onClose }) => {
                   : "-"}
               </div>
             </div>
+            <div>
+              <label className="block font-medium mb-1">Buyer Rebate</label>
+              <div className="border rounded px-2 py-1 bg-gray-50">
+                {getTotalBuyerRebate()}
+              </div>
+            </div>
           </div>
         )}
         <div className="flex items-center justify-between mt-6">
@@ -1756,14 +1830,14 @@ const TradeFinalizeModal = ({ trade, onClose }) => {
 
         {/* Payment Confirmation Popup */}
         {showPaymentPopup && (
-          <div 
+          <div
             className="fixed inset-0 bg-black bg-opacity-40 flex items-center justify-center z-50"
             onClick={() => {
               setShowPaymentPopup(false);
               setEftNumber(""); // Reset EFT number when clicking outside
             }}
           >
-            <div 
+            <div
               className="bg-white rounded-lg shadow-lg p-8 w-full max-w-md relative"
               onClick={(e) => e.stopPropagation()} // Prevent closing when clicking inside the modal
             >

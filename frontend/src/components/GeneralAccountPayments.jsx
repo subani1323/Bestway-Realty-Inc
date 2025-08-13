@@ -66,6 +66,7 @@ const GeneralAccountPayments = () => {
 
   // Add G/L Account options at the top of the file
   const glAccountOptions = [
+    { value: "52100", label: "52100 Referral Fees" },
     { value: "62101", label: "62101 Rent & Occ. - Rent Expense" },
     { value: "62102", label: "62102 Rent & Occ. - Common Area" },
     { value: "62103", label: "62103 Rent & Occ. - Utilities" },

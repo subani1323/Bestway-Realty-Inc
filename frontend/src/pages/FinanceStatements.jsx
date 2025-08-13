@@ -574,6 +574,18 @@ function BalanceStatementWithDate() {
                 <td>LOAN - HOMELIFE TOP STAR</td>
                 <td className="text-right">{getAccountBalance("12600")}</td>
               </tr>
+
+              {/* PREPAID EXPENSES */}
+              <tr className="font-bold">
+                <td colSpan={3} className="pt-4 pb-1 pl-8">
+                  PREPAID EXPENSES
+                </td>
+              </tr>
+              <tr>
+                <td>15000</td>
+                <td>PREPAID EXPENSES</td>
+                <td className="text-right">{getAccountBalance("15000")}</td>
+              </tr>
               {/* TOTAL CURRENT ASSETS */}
               <tr className="font-bold">
                 <td colSpan={2} className="pt-4 pb-1">
@@ -588,6 +600,8 @@ function BalanceStatementWithDate() {
                       "12100",
                       "12500",
                       "12600",
+                      "12300",
+                      "15000",
                     ])
                   )}
                 </td>
@@ -716,6 +730,8 @@ function BalanceStatementWithDate() {
                       "12100",
                       "12500",
                       "12600",
+                      "12300",
+                      "15000",
                     ]) +
                       calculateTotal(["16060", "16080", "16090"]) -
                       calculateTotal(["17060", "17080", "17090"]) +
